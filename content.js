@@ -74,9 +74,34 @@
     armRouteIntent(e);
   }, true);
 
+  // Find the clicked link. composedPath() pierces open shadow roots (e.g. Reddit's
+  // <shreddit-post>), where e.target is retargeted to the host and closest() misses.
+  const findLink = (e) => {
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+    const a = path.find((el) => el instanceof Element && el.tagName === 'A' && el.hasAttribute('href'));
+    return a || e.target.closest?.('a[href]') || null;
+  };
+
+  // Links that only change the #fragment of the current page (tables of contents,
+  // "back to top", href="#" buttons) should keep their native in-page behaviour.
+  const isSamePageFragment = (href) => {
+    if (!href.includes('#')) return false;
+    try {
+      const target = new URL(href);
+      const here = new URL(location.href);
+      target.hash = '';
+      here.hash = '';
+      return target.href === here.href;
+    } catch (err) { return false; }
+  };
+
   document.addEventListener('click', (e) => {
-    const a = e.target.closest('a[href]');
+    const a = findLink(e);
     if (!a || a.hasAttribute('download') || !enabled) return;
+    if (isSamePageFragment(a.href)) {
+      clearRouteIntent();
+      return;
+    }
     if (shouldRoute(e)) {
       clearRouteIntent();
       route(a.href, e);

@@ -366,4 +366,55 @@ describe('content.js', () => {
     await flushMicrotasks();
     expect(browser.runtime.sendMessage).toHaveBeenCalledWith({ type: 'openInRight', url: 'https://example.com' });
   });
+
+  const routedUrls = () => vi.mocked(browser.runtime.sendMessage).mock.calls
+    .filter(c => c[0].type === 'openInRight').map(c => c[0].url);
+
+  it('C15: Link inside an open shadow root is routed', async () => {
+    eval(contentCode);
+    await flushMicrotasks();
+    vi.mocked(browser.runtime.sendMessage).mockClear();
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<a href="https://example.com/comments"><span>Comments</span></a>';
+    const span = shadow.querySelector('span');
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, button: 0 });
+    span.dispatchEvent(click);
+
+    expect(routedUrls()).toEqual(['https://example.com/comments']);
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  it('C16: Same-page #fragment links are not routed', async () => {
+    eval(contentCode);
+    await flushMicrotasks();
+    vi.mocked(browser.runtime.sendMessage).mockClear();
+
+    for (const href of ['#section-2', '#']) {
+      const a = document.createElement('a');
+      a.setAttribute('href', href);
+      document.body.appendChild(a);
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+      a.dispatchEvent(click);
+      expect(click.defaultPrevented).toBe(false);
+    }
+
+    expect(routedUrls()).toEqual([]);
+  });
+
+  it('C17: Fragment links to a different page are still routed', async () => {
+    eval(contentCode);
+    await flushMicrotasks();
+    vi.mocked(browser.runtime.sendMessage).mockClear();
+
+    const a = document.createElement('a');
+    a.href = 'https://example.com/other#section';
+    document.body.appendChild(a);
+    a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+
+    expect(routedUrls()).toEqual(['https://example.com/other#section']);
+  });
 });
